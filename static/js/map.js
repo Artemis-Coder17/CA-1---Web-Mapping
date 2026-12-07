@@ -12,16 +12,6 @@ const TILES = {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
   }),
-  carto: L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?api_key=${CARTO_API_KEY}`, {
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
-    subdomains: 'abcd',
-    maxZoom: 20,
-  }),
-  dark: L.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?api_key=${CARTO_API_KEY}`, {
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
-    subdomains: 'abcd',
-    maxZoom: 20,
-  }),
 };
 let activeTileKey = 'osm';
 TILES.osm.addTo(map);
@@ -583,19 +573,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('toggleReports').addEventListener('change', function () {
     this.checked ? map.addLayer(reportCluster) : map.removeLayer(reportCluster);
-  });
-
-  // Tile switcher
-  document.querySelectorAll('.tile-switcher button').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.tile;
-      if (key === activeTileKey) return;
-      TILES[activeTileKey].remove();
-      TILES[key].addTo(map);
-      activeTileKey = key;
-      document.querySelectorAll('.tile-switcher button').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-    });
   });
 
   // Heatmap toggle
