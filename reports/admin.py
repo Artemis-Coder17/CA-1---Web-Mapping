@@ -3,7 +3,7 @@ from .models import FloodReport
 
 
 @admin.register(FloodReport)
-class FloodReportAdmin(admin.GeoModelAdmin):
+class FloodReportAdmin(admin.GISModelAdmin):
     list_display = ["id", "severity", "reporter_name", "flood_zone", "reported_at", "is_verified"]
     list_filter = ["severity", "is_verified", "reported_at"]
     list_editable = ["is_verified"]
