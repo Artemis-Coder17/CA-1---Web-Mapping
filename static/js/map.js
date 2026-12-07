@@ -1,28 +1,47 @@
 // Flood Watch Ireland — map.js
-// Leaflet handles all the map rendering; the Django API does the spatial queries
+// Leaflet handles all map rendering; Django/PostGIS does the spatial queries.
 
-const MAP_CENTRE = [52.97, -6.35]; // centred on Wicklow/Dublin area where our data is
+const MAP_CENTRE = [52.97, -6.35];
 const MAP_ZOOM   = 10;
 
 const map = L.map('map', { center: MAP_CENTRE, zoom: MAP_ZOOM, zoomControl: true });
 
-// OpenStreetMap tile layer — free and no API key needed
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  maxZoom: 19,
-  referrerPolicy: 'strict-origin-when-cross-origin',
-}).addTo(map);
+// ── Tile layers ──────────────────────────────────────────────────────────────
+const TILES = {
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 19,
+  }),
+  carto: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap contributors © CARTO',
+    maxZoom: 20,
+  }),
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap contributors © CARTO',
+    maxZoom: 20,
+  }),
+};
+let activeTileKey = 'osm';
+TILES.osm.addTo(map);
 
-// separate layer groups so we can toggle each one on/off independently
+// ── Layer groups ─────────────────────────────────────────────────────────────
 const floodZoneLayer = L.layerGroup().addTo(map);
 const riverLayer     = L.layerGroup().addTo(map);
 const assetLayer     = L.layerGroup().addTo(map);
-const highlightLayer = L.layerGroup().addTo(map); // used for query result highlights
+const highlightLayer = L.layerGroup().addTo(map);
+// Report markers use a cluster group so dense areas stay readable
+const reportCluster  = L.markerClusterGroup({ maxClusterRadius: 50 }).addTo(map);
 
-// prevents the map click handler (Q4) from firing straight after a zone click (Q1-Q3)
+let heatLayer    = null;   // created on demand, removed when toggled off
+let heatActive   = false;
+let allReportPts = [];     // cached [lat, lng] pairs for the heatmap
+
+// Prevents the map click handler (Q4) from firing right after a zone click (Q1–Q3)
 let zoneClickHandled = false;
+// Tracks the pending report position when the modal is open
+let pendingReportLatLng = null;
 
-// ── Legend control (bottom-right) ──────────────────────────────────────────
+// ── Legend ───────────────────────────────────────────────────────────────────
 const legend = L.control({ position: 'bottomright' });
 legend.onAdd = function () {
   const div = L.DomUtil.create('div', 'legend-control');
@@ -35,23 +54,47 @@ legend.onAdd = function () {
     <div class="legend-row"><span style="width:14px;height:14px;border-radius:50%;background:#e74c3c;display:inline-block;flex-shrink:0;"></span> Fire Station</div>
     <div class="legend-row"><span style="width:14px;height:14px;border-radius:50%;background:#8e44ad;display:inline-block;flex-shrink:0;"></span> Hospital</div>
     <div class="legend-row"><span style="width:14px;height:14px;border-radius:50%;background:#2980b9;display:inline-block;flex-shrink:0;"></span> Garda Station</div>
+    <div class="legend-row" style="margin-top:6px;"><span style="width:14px;height:14px;border-radius:3px;background:#d62828;display:inline-block;flex-shrink:0;"></span> Incident Report</div>
   `;
   return div;
 };
 legend.addTo(map);
 
-// colour and weight per risk level — matches the OPW colour convention
-const ZONE_STYLES = {
-  A:  { fillColor: '#d73027', color: '#a50f15', fillOpacity: 0.45, weight: 1 },
-  B:  { fillColor: '#fc8d59', color: '#e34a33', fillOpacity: 0.40, weight: 1 },
-  AO: { fillColor: '#fee090', color: '#d95f0e', fillOpacity: 0.45, weight: 1 },
-};
+// ── Geolocation control ───────────────────────────────────────────────────────
+const LocateControl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd() {
+    const btn = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-locate');
+    btn.innerHTML = '<a title="Find my location" href="#" role="button">📍</a>';
+    L.DomEvent.on(btn, 'click', (e) => {
+      L.DomEvent.stopPropagation(e);
+      L.DomEvent.preventDefault(e);
+      map.locate({ setView: true, maxZoom: 15 });
+    });
+    return btn;
+  },
+});
+map.addControl(new LocateControl());
 
+map.on('locationfound', (e) => {
+  highlightLayer.clearLayers();
+  L.circleMarker(e.latlng, { radius: 10, color: '#0096c7', fillColor: '#0096c7', fillOpacity: .7 })
+    .bindPopup('You are here').addTo(highlightLayer).openPopup();
+  showToast('Located you on the map');
+});
+map.on('locationerror', () => showToast('Could not get your location'));
+
+// ── Zone styling ──────────────────────────────────────────────────────────────
+const ZONE_STYLES = {
+  A:  { fillColor: '#d73027', color: '#a50f15', fillOpacity: .45, weight: 1 },
+  B:  { fillColor: '#fc8d59', color: '#e34a33', fillOpacity: .40, weight: 1 },
+  AO: { fillColor: '#fee090', color: '#d95f0e', fillOpacity: .45, weight: 1 },
+};
 function zoneStyle(feature) {
   return ZONE_STYLES[feature.properties.risk_level] || ZONE_STYLES['A'];
 }
 
-// --- Asset icons ---
+// ── Asset icons ───────────────────────────────────────────────────────────────
 const ASSET_COLOURS = { fire_station: '#e74c3c', hospital: '#8e44ad', garda: '#2980b9' };
 const ASSET_ICONS   = { fire_station: 'bi-fire', hospital: 'bi-heart-pulse-fill', garda: 'bi-shield-fill' };
 
@@ -67,21 +110,35 @@ function assetIcon(type, highlighted = false) {
   });
 }
 
-// --- Stats ---
-function updateStats(zones, rivers, assets) {
-  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? '—'; };
-  set('statZones',    zones);  set('statZonesMob',  zones);
-  set('statRivers',   rivers); set('statRiversMob', rivers);
-  set('statAssets',   assets); set('statAssetsMob', assets);
+// ── Report marker icon — colour coded by severity ─────────────────────────────
+const SEV_COLOURS = { low: '#2d6a4f', medium: '#e9c46a', high: '#f4a261', critical: '#d62828' };
+
+function reportIcon(severity) {
+  const colour = SEV_COLOURS[severity] || '#888';
+  return L.divIcon({
+    html: `<div style="background:${colour};width:26px;height:26px;border-radius:4px;
+             display:flex;align-items:center;justify-content:center;
+             border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);
+             transform:rotate(45deg)">
+             <i class="bi bi-exclamation" style="color:#fff;font-size:14px;transform:rotate(-45deg)"></i></div>`,
+    className: '', iconSize: [26, 26], iconAnchor: [13, 13],
+  });
 }
 
-// --- API helpers ---
-// unwraps DRF's paginated envelope — returns features array whether paginated or not
+// ── Stats ─────────────────────────────────────────────────────────────────────
+function updateStats(zones, rivers, reports) {
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? '—'; };
+  set('statZones',      zones);   set('statZonesMob',   zones);
+  set('statRivers',     rivers);  set('statRiversMob',  rivers);
+  set('statReports',    reports); set('statReportsMob', reports);
+}
+
+// ── API helpers ───────────────────────────────────────────────────────────────
 async function apiFetch(path) {
   const res = await fetch(path);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
-  return data.results ?? data;       // unwrap DRF pagination envelope
+  return data.results ?? data;
 }
 
 function apiUrl(endpoint, params = {}) {
@@ -89,7 +146,7 @@ function apiUrl(endpoint, params = {}) {
   return `/api/${endpoint}/${qs.toString() ? '?' + qs : ''}`;
 }
 
-// --- Load flood zones ---
+// ── Load layers ───────────────────────────────────────────────────────────────
 async function loadFloodZones() {
   floodZoneLayer.clearLayers();
   const params = {};
@@ -99,7 +156,7 @@ async function loadFloodZones() {
   if (county) params.county     = county;
 
   try {
-    const geojson = await apiFetch(apiUrl('flood-zones', params));
+    const geojson  = await apiFetch(apiUrl('flood-zones', params));
     const features = geojson.features || [];
 
     L.geoJSON(geojson, {
@@ -112,23 +169,21 @@ async function loadFloodZones() {
            Risk: <b>${p.risk_level}</b> &mdash; ${p.county}<br>
            Catchment: ${p.river_catchment}<br>
            Area: ${p.area_km2} km²<br>
-           <small class="text-muted">Click to run spatial queries</small>`
+           <small style="color:#888">Click to run spatial queries</small>`
         );
-        layer.on('mouseover', () => layer.setStyle({ ...zoneStyle(feature), fillOpacity: 0.75, weight: 2 }));
+        layer.on('mouseover', () => layer.setStyle({ ...zoneStyle(feature), fillOpacity: .75, weight: 2 }));
         layer.on('mouseout',  () => layer.setStyle(zoneStyle(feature)));
         layer.on('click', (e) => {
-          L.DomEvent.stopPropagation(e);   // prevent map click firing
+          L.DomEvent.stopPropagation(e);
           zoneClickHandled = true;
           runZoneQueries(id, p.name);
         });
       },
     }).addTo(floodZoneLayer);
 
-    // zoom map to fit the loaded zones so the data is always in view
     if (features.length > 0) {
       try { map.fitBounds(floodZoneLayer.getBounds(), { padding: [20, 20] }); } catch (_) {}
     }
-
     return features.length;
   } catch (err) {
     console.error('loadFloodZones:', err);
@@ -136,14 +191,13 @@ async function loadFloodZones() {
   }
 }
 
-// --- Load rivers ---
 async function loadRivers() {
   riverLayer.clearLayers();
   const county = document.getElementById('countyFilter').value;
   try {
     const geojson = await apiFetch(apiUrl('rivers', county ? { county } : {}));
     L.geoJSON(geojson, {
-      style: { color: '#1a6faf', weight: 3, opacity: 0.8 },
+      style: { color: '#1a6faf', weight: 3, opacity: .8 },
       onEachFeature(feature, layer) {
         const p = feature.properties;
         layer.bindPopup(`<strong>${p.name}</strong><br>County: ${p.county}<br>Length: ${p.length_km} km`);
@@ -156,12 +210,11 @@ async function loadRivers() {
   }
 }
 
-// --- Load risk assets ---
 async function loadRiskAssets() {
   assetLayer.clearLayers();
-  const params = {};
-  const county    = document.getElementById('countyFilter').value;
-  const assetType = document.getElementById('assetTypeFilter').value;
+  const params     = {};
+  const county     = document.getElementById('countyFilter').value;
+  const assetType  = document.getElementById('assetTypeFilter').value;
   if (county)    params.county     = county;
   if (assetType) params.asset_type = assetType;
 
@@ -188,14 +241,50 @@ async function loadRiskAssets() {
   }
 }
 
-// --- Load all layers ---
+async function loadReports() {
+  reportCluster.clearLayers();
+  allReportPts = [];
+
+  try {
+    const geojson  = await apiFetch('/api/reports/?page_size=500');
+    const features = geojson.features || [];
+
+    features.forEach(f => {
+      const p          = f.properties;
+      const [lng, lat] = f.geometry.coordinates;
+      allReportPts.push([lat, lng]);
+
+      const marker = L.marker([lat, lng], { icon: reportIcon(p.severity) });
+      const photoHtml = p.photo_url
+        ? `<br><a href="${p.photo_url}" target="_blank"><img src="${p.photo_url}" style="max-width:100%;border-radius:6px;margin-top:6px;"></a>`
+        : '';
+      marker.bindPopup(
+        `<strong>${p.severity.toUpperCase()} flood report</strong><br>
+         ${p.reporter_name ? `By: ${p.reporter_name}<br>` : ''}
+         ${p.description ? p.description + '<br>' : ''}
+         ${p.flood_zone_name ? `Zone: ${p.flood_zone_name}<br>` : ''}
+         <small style="color:#888">${new Date(p.reported_at).toLocaleString()}</small>
+         ${photoHtml}`
+      );
+      reportCluster.addLayer(marker);
+    });
+
+    // Rebuild heatmap if it was active
+    if (heatActive) refreshHeatmap();
+    return features.length;
+  } catch (err) {
+    console.error('loadReports:', err);
+    return 0;
+  }
+}
+
 async function loadAllLayers() {
-  const [zones, rivers, assets] = await Promise.all([
+  const [zones, rivers] = await Promise.all([
     loadFloodZones(), loadRivers(), loadRiskAssets(),
   ]);
-  updateStats(zones, rivers, assets);
+  const reports = await loadReports();
+  updateStats(zones, rivers, reports);
 
-  // hide the loading overlay once all data is on the map
   const overlay = document.getElementById('loadingOverlay');
   if (overlay) {
     overlay.classList.add('hidden');
@@ -203,10 +292,14 @@ async function loadAllLayers() {
   }
 }
 
-// =========================================================
-// SPATIAL QUERIES
-// =========================================================
+// ── Heatmap ───────────────────────────────────────────────────────────────────
+function refreshHeatmap() {
+  if (heatLayer) map.removeLayer(heatLayer);
+  if (allReportPts.length === 0) return;
+  heatLayer = L.heatLayer(allReportPts, { radius: 25, blur: 20, maxZoom: 17 }).addTo(map);
+}
 
+// ── Spatial queries panel ─────────────────────────────────────────────────────
 function showResults(title, html) {
   const el = document.getElementById('queryResults');
   if (!el) return;
@@ -214,10 +307,16 @@ function showResults(title, html) {
     <hr class="my-2">
     <div class="d-flex align-items-center justify-content-between mb-2">
       <span class="small fw-semibold">${title}</span>
-      <button onclick="clearResults()" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.7rem;">Clear</button>
+      <button onclick="clearResults()" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.7rem;">Clear</button>
     </div>
     ${html}`;
   el.classList.remove('d-none');
+
+  // Auto-open the Spatial Queries accordion so results are visible
+  const acc = document.getElementById('accQueries');
+  if (acc && !acc.classList.contains('show')) {
+    new bootstrap.Collapse(acc, { show: true });
+  }
 }
 
 function clearResults() {
@@ -233,7 +332,7 @@ function showLoading() {
   );
 }
 
-// Q1 + Q2 + Q3 — all three zone queries run in parallel when a flood zone is clicked
+// Q1 + Q2 + Q3 — zone queries run in parallel when a flood zone is clicked
 async function runZoneQueries(zoneId, zoneName) {
   highlightLayer.clearLayers();
   showLoading();
@@ -241,7 +340,7 @@ async function runZoneQueries(zoneId, zoneName) {
   const radiusKm = parseFloat(document.getElementById('bufferRadius').value) || 2;
 
   const safeJson = async (url) => {
-    const r = await fetch(url);
+    const r    = await fetch(url);
     const text = await r.text();
     try { return JSON.parse(text); } catch { return { error: `HTTP ${r.status}` }; }
   };
@@ -265,7 +364,6 @@ async function runZoneQueries(zoneId, zoneName) {
     });
 
     const none = '<li class="list-group-item text-muted fst-italic py-1">None found</li>';
-
     const assetRows = (feats) => feats.length
       ? feats.map(f => `
           <li class="list-group-item d-flex justify-content-between align-items-start py-1 gap-2">
@@ -291,21 +389,21 @@ async function runZoneQueries(zoneId, zoneName) {
           : none);
 
     showResults(zoneName, `
-      <p class="text-muted mb-1" style="font-size:0.7rem;text-transform:uppercase;font-weight:600;">Assets inside zone</p>
-      <ul class="list-group list-group-flush mb-3" style="font-size:0.8rem;">${assetRows(withinFeats)}</ul>
+      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Assets inside zone</p>
+      <ul class="list-group list-group-flush mb-3" style="font-size:.8rem;">${assetRows(withinFeats)}</ul>
 
-      <p class="text-muted mb-1" style="font-size:0.7rem;text-transform:uppercase;font-weight:600;">Rivers crossing zone</p>
-      <ul class="list-group list-group-flush mb-3" style="font-size:0.8rem;">${riverRows}</ul>
+      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Rivers crossing zone</p>
+      <ul class="list-group list-group-flush mb-3" style="font-size:.8rem;">${riverRows}</ul>
 
-      <p class="text-muted mb-1" style="font-size:0.7rem;text-transform:uppercase;font-weight:600;">Assets within ${radiusKm} km</p>
-      <ul class="list-group list-group-flush" style="font-size:0.8rem;">${bufferRows}</ul>
+      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Assets within ${radiusKm} km</p>
+      <ul class="list-group list-group-flush" style="font-size:.8rem;">${bufferRows}</ul>
     `);
   } catch (err) {
     showResults(zoneName, `<p class="text-danger small">Could not run queries: ${err.message}</p>`);
   }
 }
 
-// Q4 — proximity query: clicking anywhere on the map finds the nearest assets to that point
+// Q4 — click anywhere to find nearest assets
 map.on('click', async function (e) {
   if (zoneClickHandled) { zoneClickHandled = false; return; }
 
@@ -314,13 +412,13 @@ map.on('click', async function (e) {
   showLoading();
 
   L.circleMarker([lat, lng], {
-    radius: 8, color: '#f39c12', fillColor: '#f39c12', fillOpacity: 0.9, weight: 2,
+    radius: 8, color: '#f39c12', fillColor: '#f39c12', fillOpacity: .9, weight: 2,
   }).bindPopup('Search point').addTo(highlightLayer);
 
   try {
-    const limit = parseInt(document.getElementById('proximityLimit').value) || 3;
-    const r    = await fetch(`/api/risk-assets/nearest/?lat=${lat}&lng=${lng}&limit=${limit}`);
-    const text = await r.text();
+    const limit  = parseInt(document.getElementById('proximityLimit').value) || 3;
+    const r      = await fetch(`/api/risk-assets/nearest/?lat=${lat}&lng=${lng}&limit=${limit}`);
+    const text   = await r.text();
     let data;
     try { data = JSON.parse(text); } catch { data = { assets: null }; }
 
@@ -328,9 +426,7 @@ map.on('click', async function (e) {
 
     features.forEach(f => {
       const [fLng, fLat] = f.geometry.coordinates;
-      L.polyline([[lat, lng], [fLat, fLng]], {
-        color: '#f39c12', weight: 2, dashArray: '5,5',
-      }).addTo(highlightLayer);
+      L.polyline([[lat, lng], [fLat, fLng]], { color: '#f39c12', weight: 2, dashArray: '5,5' }).addTo(highlightLayer);
       L.marker([fLat, fLng], { icon: assetIcon(f.properties.asset_type, true) })
         .bindPopup(`<strong>${f.properties.name}</strong><br>${f.properties.distance_km} km away`)
         .addTo(highlightLayer);
@@ -345,18 +441,106 @@ map.on('click', async function (e) {
       : '<li class="list-group-item text-muted fst-italic py-1">None found</li>';
 
     showResults(`Nearest to (${lat.toFixed(3)}, ${lng.toFixed(3)})`, `
-      <p class="text-muted mb-1" style="font-size:0.7rem;text-transform:uppercase;font-weight:600;">Nearest assets</p>
-      <ul class="list-group list-group-flush" style="font-size:0.8rem;">${rows}</ul>
+      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Nearest assets</p>
+      <ul class="list-group list-group-flush" style="font-size:.8rem;">${rows}</ul>
     `);
   } catch (err) {
     showResults('Proximity query', `<p class="text-danger small">Query error: ${err.message}</p>`);
   }
 });
 
-// =========================================================
-// UI WIRING — all inside DOMContentLoaded
-// =========================================================
+// Q5 — right-click opens the report modal at that location
+map.on('contextmenu', (e) => {
+  pendingReportLatLng = e.latlng;
+  const coords = document.getElementById('reportCoords');
+  if (coords) coords.textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+  openReportModal();
+});
 
+// ── Report modal ──────────────────────────────────────────────────────────────
+function openReportModal() {
+  document.getElementById('reportBackdrop').classList.add('open');
+}
+
+function closeReportModal() {
+  document.getElementById('reportBackdrop').classList.remove('open');
+  document.getElementById('reportForm').reset();
+  const fn = document.getElementById('photoFileName');
+  if (fn) fn.textContent = '';
+  pendingReportLatLng = null;
+}
+
+async function submitReport(e) {
+  e.preventDefault();
+  if (!pendingReportLatLng) return;
+
+  const btn = document.getElementById('reportSubmit');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Submitting…';
+
+  const severity    = document.querySelector('input[name="severity"]:checked').value;
+  const description = document.getElementById('reportDesc').value.trim();
+  const name        = document.getElementById('reportName').value.trim();
+  const photoFile   = document.getElementById('reportPhotoInput').files[0];
+
+  // Build a WKT point for the location field
+  const wkt = `POINT(${pendingReportLatLng.lng} ${pendingReportLatLng.lat})`;
+
+  const formData = new FormData();
+  formData.append('location', wkt);
+  formData.append('severity', severity);
+  if (description) formData.append('description', description);
+  if (name)        formData.append('reporter_name', name);
+  if (photoFile)   formData.append('photo', photoFile);
+
+  try {
+    // Need the CSRF token for DRF's SessionAuthentication
+    const csrfToken = getCsrfToken();
+    const res = await fetch('/api/reports/', {
+      method:  'POST',
+      headers: csrfToken ? { 'X-CSRFToken': csrfToken } : {},
+      body:    formData,
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(JSON.stringify(err));
+    }
+
+    closeReportModal();
+    showToast('Report submitted — thank you!');
+    await loadReports();
+    // Update the report count in the stats bar
+    const count = document.getElementById('statReports');
+    if (count) count.textContent = parseInt(count.textContent || 0) + 1;
+  } catch (err) {
+    console.error('submitReport:', err);
+    showToast('Submission failed — check console');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-send me-1"></i>Submit Report';
+  }
+}
+
+// CSRF token for Django session auth — reads from the cookie
+function getCsrfToken() {
+  return document.cookie.split(';')
+    .map(c => c.trim())
+    .find(c => c.startsWith('csrftoken='))
+    ?.split('=')?.[1] ?? null;
+}
+
+// ── Toast notification ────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.className = 'fw-toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  // The CSS animation removes itself; we clean up the DOM node after it's done
+  setTimeout(() => t.remove(), 2900);
+}
+
+// ── County dropdown ───────────────────────────────────────────────────────────
 async function populateCounties() {
   try {
     const data     = await fetch('/api/flood-zones/').then(r => r.json());
@@ -373,9 +557,10 @@ async function populateCounties() {
   }
 }
 
+// ── DOMContentLoaded — wire up all UI ─────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
 
-  // Mobile sidebar toggle
+  // Mobile sidebar
   const sidebar  = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
   const openSidebar  = () => { sidebar.classList.add('open');  backdrop.classList.add('open'); };
@@ -394,13 +579,41 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('toggleAssets').addEventListener('change', function () {
     this.checked ? map.addLayer(assetLayer) : map.removeLayer(assetLayer);
   });
+  document.getElementById('toggleReports').addEventListener('change', function () {
+    this.checked ? map.addLayer(reportCluster) : map.removeLayer(reportCluster);
+  });
 
-  // Filter dropdowns
+  // Tile switcher
+  document.querySelectorAll('.tile-switcher button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.tile;
+      if (key === activeTileKey) return;
+      TILES[activeTileKey].remove();
+      TILES[key].addTo(map);
+      activeTileKey = key;
+      document.querySelectorAll('.tile-switcher button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  // Heatmap toggle
+  document.getElementById('heatmapToggle').addEventListener('click', function () {
+    heatActive = !heatActive;
+    this.classList.toggle('active', heatActive);
+    if (heatActive) {
+      refreshHeatmap();
+    } else if (heatLayer) {
+      map.removeLayer(heatLayer);
+      heatLayer = null;
+    }
+  });
+
+  // Filter dropdowns reload all layers
   ['riskFilter', 'countyFilter', 'assetTypeFilter'].forEach(id => {
     document.getElementById(id).addEventListener('change', loadAllLayers);
   });
 
-  // Reset button
+  // Reset
   document.getElementById('resetFilters').addEventListener('click', () => {
     ['riskFilter', 'countyFilter', 'assetTypeFilter'].forEach(id => {
       document.getElementById(id).value = '';
@@ -410,9 +623,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadAllLayers();
   });
 
-  // clearQuery button no longer exists as a static element — handled inline by clearResults()
+  // Report modal wiring
+  document.getElementById('reportClose').addEventListener('click', closeReportModal);
+  document.getElementById('reportBackdrop').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeReportModal();
+  });
+  document.getElementById('reportForm').addEventListener('submit', submitReport);
+  document.getElementById('reportPhotoInput').addEventListener('change', function () {
+    const fn = document.getElementById('photoFileName');
+    if (fn) fn.textContent = this.files[0]?.name || '';
+  });
 
-  // Populate counties then load map
   await populateCounties();
   await loadAllLayers();
 });

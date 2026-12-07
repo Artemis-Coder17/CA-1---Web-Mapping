@@ -8,9 +8,11 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+    <link href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" rel="stylesheet">
+    <link href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" rel="stylesheet">
 
     {% load static %}
-    <link href="{% static 'css/styles.css' %}?v=16" rel="stylesheet">
+    <link href="{% static 'css/styles.css' %}?v=20" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
     <meta name="theme-color" content="#023e8a">
     <meta name="mobile-web-app-capable" content="yes">
@@ -35,7 +37,6 @@
 
     <!-- Navbar -->
     <nav class="navbar navbar-dark py-0" style="position:relative;z-index:1060;overflow:hidden;">
-      <!-- Wave animation inside navbar -->
       <div class="navbar-wave">
         <svg viewBox="0 0 2400 35" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
           <path class="wave wave1" d="M0,20 C200,35 400,0 600,20 C800,35 1000,0 1200,20 C1400,35 1600,0 1800,20 C2000,35 2200,0 2400,20 L2400,35 L0,35 Z"/>
@@ -46,18 +47,15 @@
         <a class="navbar-brand fw-bold py-2" href="#">
           <i class="bi bi-water me-1"></i>Flood Watch Ireland
         </a>
-        <!-- Desktop links -->
         <div class="d-none d-lg-flex gap-3 me-2">
           <a class="nav-link text-white small" href="/api/docs/" target="_blank">API Docs</a>
           <a class="nav-link text-white small" href="/admin/" target="_blank">Admin</a>
         </div>
-        <!-- Mobile: hamburger (right side) -->
         <button class="navbar-toggler border-0 d-lg-none" id="mobileMenuToggle" type="button"
                 data-bs-toggle="collapse" data-bs-target="#mobileMenu" aria-expanded="false">
           <span class="navbar-toggler-icon"></span>
         </button>
       </div>
-      <!-- Mobile dropdown menu -->
       <div class="collapse navbar-collapse d-lg-none" id="mobileMenu" style="position:relative;z-index:1;">
         <ul class="navbar-nav px-3 pb-2">
           <li class="nav-item">
@@ -85,7 +83,6 @@
       <!-- Sidebar -->
       <div id="sidebar">
 
-        <!-- Close button (mobile only) -->
         <div class="d-flex d-lg-none align-items-center justify-content-between px-3 py-2 sidebar-close-bar text-white">
           <span class="small fw-bold"><i class="bi bi-water me-1" style="color:#90e0ef;"></i>Map Controls</span>
           <button class="btn-close btn-close-white btn-sm" id="sidebarClose"></button>
@@ -104,12 +101,11 @@
           </div>
           <div class="stat-divider"></div>
           <div class="flex-fill py-2">
-            <div class="stat-value" id="statAssets">—</div>
-            <div class="stat-label">ASSETS</div>
+            <div class="stat-value" id="statReports">—</div>
+            <div class="stat-label">REPORTS</div>
           </div>
         </div>
 
-        <!-- Accordion -->
         <div class="accordion accordion-flush overflow-y-auto flex-grow-1" id="sidebarAccordion">
 
           <!-- Layers -->
@@ -134,11 +130,41 @@
                     <span class="legend-dot bg-primary"></span>Rivers
                   </label>
                 </div>
-                <div class="form-check form-switch">
+                <div class="form-check form-switch mb-1">
                   <input class="form-check-input" type="checkbox" id="toggleAssets" checked>
                   <label class="form-check-label small" for="toggleAssets">
                     <span class="legend-dot" style="background:#e74c3c"></span>Risk Assets
                   </label>
+                </div>
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="toggleReports" checked>
+                  <label class="form-check-label small" for="toggleReports">
+                    <span class="legend-dot" style="background:#d62828"></span>Flood Reports
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Map Style -->
+          <div class="accordion-item">
+            <h2 class="accordion-header">
+              <button class="accordion-button collapsed py-2 sidebar-acc-btn" type="button"
+                      data-bs-toggle="collapse" data-bs-target="#accStyle">
+                <i class="bi bi-palette me-2"></i>Map Style
+              </button>
+            </h2>
+            <div id="accStyle" class="accordion-collapse collapse">
+              <div class="accordion-body py-2 px-3">
+                <div class="tile-switcher">
+                  <button class="active" data-tile="osm">Street</button>
+                  <button data-tile="carto">Light</button>
+                  <button data-tile="dark">Dark</button>
+                </div>
+                <div class="mt-2">
+                  <button class="btn btn-sm btn-outline-secondary w-100" id="heatmapToggle">
+                    <i class="bi bi-fire me-1"></i>Report Heatmap
+                  </button>
                 </div>
               </div>
             </div>
@@ -185,7 +211,7 @@
             </div>
           </div>
 
-          <!-- Stats (mobile only — stats bar always visible on desktop) -->
+          <!-- Stats (mobile only) -->
           <div class="accordion-item d-lg-none">
             <h2 class="accordion-header">
               <button class="accordion-button collapsed py-2 sidebar-acc-btn" type="button"
@@ -198,7 +224,7 @@
                 <ul class="list-unstyled small mb-0">
                   <li class="mb-1"><i class="bi bi-geo-alt-fill text-danger me-1"></i>Flood zones: <strong id="statZonesMob">—</strong></li>
                   <li class="mb-1"><i class="bi bi-water text-primary me-1"></i>Rivers: <strong id="statRiversMob">—</strong></li>
-                  <li><i class="bi bi-building me-1" style="color:#e74c3c"></i>Risk assets: <strong id="statAssetsMob">—</strong></li>
+                  <li><i class="bi bi-exclamation-triangle-fill me-1" style="color:#d62828"></i>Reports: <strong id="statReportsMob">—</strong></li>
                 </ul>
               </div>
             </div>
@@ -228,14 +254,15 @@
                 </div>
                 <div class="query-hint small">
                   <div class="mb-1"><i class="bi bi-cursor-fill text-danger me-1"></i><strong>Click a zone</strong> — 3 spatial queries</div>
-                  <div><i class="bi bi-geo text-success me-1"></i><strong>Click the map</strong> — nearest assets</div>
+                  <div class="mb-1"><i class="bi bi-geo text-success me-1"></i><strong>Click the map</strong> — nearest assets</div>
+                  <div><i class="bi bi-exclamation-triangle-fill me-1" style="color:#d62828"></i><strong>Right-click</strong> — report incident</div>
                 </div>
                 <div id="queryResults" class="d-none mt-2"></div>
               </div>
             </div>
           </div>
 
-        </div><!-- /accordion -->
+        </div>
       </div><!-- /sidebar -->
 
       <!-- Map -->
@@ -245,9 +272,55 @@
 
     <div id="sidebarBackdrop"></div>
 
+    <!-- Report incident modal (custom, no Bootstrap modal) -->
+    <div class="report-modal-backdrop" id="reportBackdrop">
+      <div class="report-modal" role="dialog" aria-modal="true" aria-label="Report flood incident">
+        <h3>
+          <i class="bi bi-exclamation-triangle-fill" style="color:#d62828;"></i>
+          Report Flood Incident
+          <button class="modal-close" id="reportClose" aria-label="Close">&times;</button>
+        </h3>
+
+        <form id="reportForm" novalidate>
+          <label>Severity</label>
+          <div class="severity-group">
+            <input type="radio" name="severity" id="sev-low"      value="low"      checked>
+            <label for="sev-low">Low</label>
+            <input type="radio" name="severity" id="sev-medium"   value="medium">
+            <label for="sev-medium">Medium</label>
+            <input type="radio" name="severity" id="sev-high"     value="high">
+            <label for="sev-high">High</label>
+            <input type="radio" name="severity" id="sev-critical" value="critical">
+            <label for="sev-critical">Critical</label>
+          </div>
+
+          <label for="reportDesc">Description</label>
+          <textarea id="reportDesc" rows="3" placeholder="What's happening? Road flooded, basement water…"></textarea>
+
+          <label for="reportName">Your name <span style="font-weight:400;text-transform:none;color:#888;">(optional)</span></label>
+          <input type="text" id="reportName" placeholder="Anonymous">
+
+          <label>Photo <span style="font-weight:400;text-transform:none;color:#888;">(optional)</span></label>
+          <label class="photo-label" for="reportPhotoInput">
+            <i class="bi bi-camera"></i>
+            <span>Attach a photo</span>
+            <span id="photoFileName"></span>
+          </label>
+          <input type="file" id="reportPhotoInput" accept="image/*">
+
+          <p class="coord-preview" id="reportCoords"></p>
+          <button type="submit" class="submit-btn" id="reportSubmit">
+            <i class="bi bi-send me-1"></i>Submit Report
+          </button>
+        </form>
+      </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="{% static 'js/map.js' %}?v=9"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <script src="{% static 'js/map.js' %}?v=20"></script>
 
   </body>
 </html>
