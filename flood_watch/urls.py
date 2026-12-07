@@ -4,11 +4,21 @@ from django.views.generic import TemplateView
 from django.conf import settings
 from django.conf.urls.static import static
 
+
+class HomeView(TemplateView):
+    template_name = "index.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["CARTO_API_KEY"] = settings.CARTO_API_KEY
+        return ctx
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("api.urls")),
     path("offline/", TemplateView.as_view(template_name="offline.html"), name="offline"),
-    path("", TemplateView.as_view(template_name="index.html"), name="home"),
+    path("", HomeView.as_view(), name="home"),
 ]
 
 if settings.DEBUG:
