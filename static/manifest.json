@@ -1,0 +1,24 @@
+{
+  "name": "Flood Watch Ireland",
+  "short_name": "FloodWatch",
+  "description": "Live flood zone map and incident reporting for Ireland",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#03045e",
+  "theme_color": "#023e8a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

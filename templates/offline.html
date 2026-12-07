@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flood Watch Ireland — Offline</title>
+  <style>
+    :root {
+      --blue-deep: #03045e;
+      --blue-mid:  #0077b6;
+      --blue-light: #90e0ef;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--blue-deep);
+      color: #caf0f8;
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+    }
+    .icon {
+      font-size: 4rem;
+      margin-bottom: 1.5rem;
+      animation: bob 2.5s ease-in-out infinite;
+    }
+    @keyframes bob {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-10px); }
+    }
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--blue-light);
+      margin-bottom: .5rem;
+    }
+    p {
+      font-size: 1rem;
+      opacity: .8;
+      max-width: 340px;
+      line-height: 1.6;
+      margin-bottom: 2rem;
+    }
+    .btn {
+      background: var(--blue-mid);
+      color: #fff;
+      border: none;
+      padding: .7rem 1.6rem;
+      border-radius: 999px;
+      font-size: .95rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: opacity .2s;
+    }
+    .btn:hover { opacity: .85; }
+  </style>
+</head>
+<body>
+  <div class="icon">🌊</div>
+  <h1>You're offline</h1>
+  <p>Flood Watch needs an internet connection to load live map data. Connect and try again.</p>
+  <a href="/" class="btn">Try again</a>
+</body>
+</html>

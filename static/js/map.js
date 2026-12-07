@@ -416,3 +416,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   await populateCounties();
   await loadAllLayers();
 });
+
+// Register service worker for PWA install and offline support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/static/js/sw.js').catch(console.warn);
+  });
+}
