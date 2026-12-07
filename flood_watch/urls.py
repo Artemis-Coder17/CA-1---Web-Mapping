@@ -6,11 +6,11 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    # all API routes are in api/urls.py, prefixed with /api/
     path("api/", include("api.urls")),
-    # the map frontend is a single template — Leaflet handles everything client-side
+    path("offline/", TemplateView.as_view(template_name="offline.html"), name="offline"),
     path("", TemplateView.as_view(template_name="index.html"), name="home"),
 ]
 
 if settings.DEBUG:
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

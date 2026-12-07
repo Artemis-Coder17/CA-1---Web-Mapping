@@ -21,6 +21,7 @@ django-extensions>=3.2.0
 shapely>=2.0
 geojson>=3.0
 requests>=2.31.0
+Pillow>=10.0  # for ImageField on FloodReport
 
 # Testing
 pytest>=7.4.0

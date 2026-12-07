@@ -1,6 +1,7 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.contrib.gis.geos import Point
 from django.contrib.gis.db.models.functions import Distance, MakeValid
 from django.contrib.gis.measure import D
@@ -10,11 +11,13 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter
 
 from flood_zones.models import FloodZone, River
 from risk_assets.models import RiskAsset
+from reports.models import FloodReport
 from .serializers import (
     FloodZoneSerializer,
     RiverSerializer,
     RiskAssetSerializer,
     RiskAssetWithDistanceSerializer,
+    FloodReportSerializer,
 )
 
 
@@ -174,4 +177,57 @@ class RiskAssetViewSet(viewsets.ModelViewSet):
             "reference_point": {"lat": lat, "lng": lng},
             "limit": limit,
             "assets": serializer.data,
+        })
+
+
+class FloodReportViewSet(viewsets.ModelViewSet):
+    """User-submitted flood incident reports with photos and severity levels."""
+    queryset = FloodReport.objects.select_related("flood_zone").order_by("-reported_at")
+    serializer_class = FloodReportSerializer
+    # Accepts both JSON and multipart so photo uploads work from the form
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ["severity", "is_verified"]
+    search_fields = ["reporter_name", "description"]
+    ordering_fields = ["reported_at", "severity"]
+
+    # Spatial Query 5 — find all reports within a given radius of a point
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("lat", float, description="Latitude", required=True),
+            OpenApiParameter("lng", float, description="Longitude", required=True),
+            OpenApiParameter("radius_km", float, description="Search radius in km (default 5.0)"),
+        ],
+        responses=FloodReportSerializer,
+        description="ST_DWithin — returns flood reports within radius_km of a lat/lng point.",
+    )
+    @action(detail=False, methods=["get"], url_path="nearby")
+    def nearby(self, request):
+        try:
+            lat = float(request.query_params["lat"])
+            lng = float(request.query_params["lng"])
+        except (KeyError, ValueError):
+            return Response(
+                {"error": "lat and lng are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            radius_km = float(request.query_params.get("radius_km", 5.0))
+        except ValueError:
+            radius_km = 5.0
+
+        point = Point(lng, lat, srid=4326)
+        reports = (
+            FloodReport.objects
+            .filter(location__distance_lte=(point, D(km=radius_km)))
+            .annotate(distance=Distance("location", point))
+            .order_by("distance")
+        )
+        serializer = FloodReportSerializer(reports, many=True, context={"request": request})
+        return Response({
+            "reference_point": {"lat": lat, "lng": lng},
+            "radius_km": radius_km,
+            "count": reports.count(),
+            "reports": serializer.data,
         })

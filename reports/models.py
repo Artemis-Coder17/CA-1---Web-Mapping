@@ -1,0 +1,62 @@
+from django.contrib.gis.db import models
+from django.contrib.postgres.indexes import GistIndex
+
+
+class FloodReport(models.Model):
+    SEVERITY_CHOICES = [
+        ("low", "Low"),
+        ("medium", "Medium"),
+        ("high", "High"),
+        ("critical", "Critical"),
+    ]
+
+    location = models.PointField(srid=4326)
+    severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES)
+    description = models.TextField(blank=True)
+    reporter_name = models.CharField(max_length=100, blank=True)
+    photo = models.ImageField(upload_to="reports/%Y/%m/", blank=True, null=True)
+    reported_at = models.DateTimeField(auto_now_add=True)
+    # FK set automatically in save() — which flood zone does this report fall inside?
+    flood_zone = models.ForeignKey(
+        "flood_zones.FloodZone",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reports",
+    )
+    is_verified = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [
+            GistIndex(fields=["location"], name="floodreport_location_gist_idx"),
+            models.Index(fields=["severity", "reported_at"]),
+        ]
+        ordering = ["-reported_at"]
+
+    def save(self, *args, **kwargs):
+        # Auto-assign flood_zone when a new report comes in — handy for the admin
+        # and for the nearby_reports query to filter by zone.
+        # Uses ST_MakeValid for the same reason as the existing spatial queries: OPW
+        # polygon data has self-intersections that break a plain __contains lookup.
+        if not self.pk and self.flood_zone_id is None:
+            from django.db import connection
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id FROM flood_zones_floodzone
+                    WHERE ST_Within(
+                        ST_GeomFromText(%s, 4326),
+                        ST_MakeValid(geometry)
+                    )
+                    ORDER BY area_km2 ASC
+                    LIMIT 1
+                    """,
+                    [self.location.wkt],
+                )
+                row = cursor.fetchone()
+                if row:
+                    self.flood_zone_id = row[0]
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.get_severity_display()} report at {self.reported_at:%Y-%m-%d %H:%M}"
