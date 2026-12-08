@@ -34,24 +34,26 @@ class FloodReport(models.Model):
         ordering = ["-reported_at"]
 
     def save(self, *args, **kwargs):
-        # Auto-assign flood_zone when a new report comes in — handy for the admin
-        # and for the nearby_reports query to filter by zone.
-        # Uses ST_MakeValid for the same reason as the existing spatial queries: OPW
-        # polygon data has self-intersections that break a plain __contains lookup.
+        # Auto-assign flood_zone on insert. The && bounding-box pre-filter uses the
+        # GiST index to discard non-candidate rows cheaply before the exact
+        # ST_Within + ST_MakeValid check (OPW data has self-intersections).
         if not self.pk and self.flood_zone_id is None:
             from django.db import connection
+            pt_wkt = self.location.wkt
             with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL statement_timeout = '5s'")
                 cursor.execute(
                     """
                     SELECT id FROM flood_zones_floodzone
-                    WHERE ST_Within(
-                        ST_GeomFromText(%s, 4326),
-                        ST_MakeValid(geometry)
-                    )
+                    WHERE geometry && ST_GeomFromText(%s, 4326)
+                      AND ST_Within(
+                            ST_GeomFromText(%s, 4326),
+                            ST_MakeValid(geometry)
+                          )
                     ORDER BY area_km2 ASC
                     LIMIT 1
                     """,
-                    [self.location.wkt],
+                    [pt_wkt, pt_wkt],
                 )
                 row = cursor.fetchone()
                 if row:
