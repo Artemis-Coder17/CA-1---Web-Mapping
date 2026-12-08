@@ -38,10 +38,7 @@ const legend = L.control({ position: 'bottomright' });
 legend.onAdd = function () {
   const div = L.DomUtil.create('div', 'legend-control');
   div.innerHTML = `
-    <div class="legend-title">
-      Map Legend
-      <button class="legend-toggle" title="Collapse legend" aria-label="Toggle legend">&#8964;</button>
-    </div>
+    <div class="legend-title">Map Legend</div>
     <div class="legend-body">
       <div class="legend-row"><span class="legend-swatch" style="background:#d73027;"></span> Zone A — High Risk</div>
       <div class="legend-row"><span class="legend-swatch" style="background:#fc8d59;"></span> Zone B — Moderate</div>
@@ -53,12 +50,11 @@ legend.onAdd = function () {
       <div class="legend-row" style="margin-top:6px;"><span style="width:14px;height:14px;border-radius:3px;background:#d62828;display:inline-block;flex-shrink:0;"></span> Incident Report</div>
     </div>
   `;
-  div.querySelector('.legend-toggle').addEventListener('click', function () {
+  div.querySelector('.legend-title').addEventListener('click', function () {
     const body = div.querySelector('.legend-body');
     const collapsed = body.style.display === 'none';
     body.style.display = collapsed ? '' : 'none';
-    this.innerHTML = collapsed ? '&#8964;' : '&#8963;';
-    this.title = collapsed ? 'Collapse legend' : 'Expand legend';
+    div.classList.toggle('legend-collapsed', !collapsed);
   });
   return div;
 };
