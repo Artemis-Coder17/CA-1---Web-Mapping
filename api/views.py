@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.contrib.gis.geos import Point
-from django.contrib.gis.db.models.functions import Distance, MakeValid
+from django.contrib.gis.db.models.functions import Distance, MakeValid, Simplify
 from django.contrib.gis.measure import D
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -30,6 +30,14 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     filterset_fields = ["risk_level", "county"]
     search_fields = ["name", "river_catchment", "county"]
     ordering_fields = ["name", "area_km2"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Simplify geometries for list requests — reduces ~49MB raw OPW polygons to ~3MB
+        # for the browser without affecting the full-precision DB geometries used in spatial queries
+        if self.action == "list":
+            qs = qs.annotate(geometry=Simplify("geometry", 0.001, True))
+        return qs
 
     # Spatial Query 1 — which critical assets are inside this flood zone?
     @extend_schema(responses=RiskAssetSerializer, description="ST_Within — returns all risk assets contained inside this flood zone.")
