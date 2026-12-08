@@ -32,6 +32,7 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     ordering_fields = ["name", "area_km2"]
 
     def list(self, request, *args, **kwargs):
+        import json
         from django.db import connection
         from django.http import HttpResponse
         # Build GeoJSON directly in PostGIS — avoids Python deserialising then re-serialising geometry
@@ -71,7 +72,7 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             row = cursor.fetchone()
-        return HttpResponse(row[0], content_type="application/json")
+        return HttpResponse(json.dumps(row[0]), content_type="application/json")
 
     # Spatial Query 1 — which critical assets are inside this flood zone?
     @extend_schema(responses=RiskAssetSerializer, description="ST_Within — returns all risk assets contained inside this flood zone.")
