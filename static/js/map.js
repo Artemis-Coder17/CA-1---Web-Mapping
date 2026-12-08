@@ -596,23 +596,19 @@ async function populateCounties() {
 // ── DOMContentLoaded — wire up all UI ─────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
 
-  // Mobile sidebar
-  const sidebar  = document.getElementById('sidebar');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  const navMenu  = document.getElementById('mobileMenu');
+  // Mobile sidebar + hamburger menu — fully manual, no Bootstrap Collapse API
+  const sidebar       = document.getElementById('sidebar');
+  const backdrop      = document.getElementById('sidebarBackdrop');
+  const navMenu       = document.getElementById('mobileMenu');
+  const menuToggleBtn = document.getElementById('mobileMenuToggle');
 
-  const openSidebar = () => {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    // Collapse the Bootstrap navbar menu so it doesn't sit on top
-    if (navMenu && navMenu.classList.contains('show')) {
-      bootstrap.Collapse.getInstance(navMenu)?.hide();
-    }
-  };
+  const closeMenu   = () => { navMenu.classList.remove('menu-open'); menuToggleBtn?.setAttribute('aria-expanded', 'false'); };
+  const toggleMenu  = () => { const open = navMenu.classList.toggle('menu-open'); menuToggleBtn?.setAttribute('aria-expanded', String(open)); };
+  const openSidebar = () => { sidebar.classList.add('open'); backdrop.classList.add('open'); closeMenu(); };
   const closeSidebar = () => { sidebar.classList.remove('open'); backdrop.classList.remove('open'); };
 
+  menuToggleBtn?.addEventListener('click', toggleMenu);
   document.getElementById('sidebarToggle')?.addEventListener('click', openSidebar);
-  document.getElementById('fabSidebar')?.addEventListener('click', openSidebar);
   document.getElementById('sidebarClose')?.addEventListener('click', closeSidebar);
   backdrop?.addEventListener('click', closeSidebar);
 
@@ -666,14 +662,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('reportPhotoInput').addEventListener('change', function () {
     const fn = document.getElementById('photoFileName');
     if (fn) fn.textContent = this.files[0]?.name || '';
-  });
-
-  // Floating report button — tapping it uses map centre as the report location
-  document.getElementById('fabReport')?.addEventListener('click', () => {
-    pendingReportLatLng = map.getCenter();
-    const coords = document.getElementById('reportCoords');
-    if (coords) coords.textContent = `${pendingReportLatLng.lat.toFixed(5)}, ${pendingReportLatLng.lng.toFixed(5)}`;
-    openReportModal();
   });
 
   await populateCounties();

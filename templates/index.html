@@ -12,7 +12,7 @@
     <link href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" rel="stylesheet">
 
     {% load static %}
-    <link href="{% static 'css/styles.css' %}?v=21" rel="stylesheet">
+    <link href="{% static 'css/styles.css' %}?v=23" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
     <meta name="theme-color" content="#023e8a">
     <meta name="mobile-web-app-capable" content="yes">
@@ -52,11 +52,11 @@
           <a class="nav-link text-white small" href="/admin/" target="_blank">Admin</a>
         </div>
         <button class="navbar-toggler border-0 d-lg-none" id="mobileMenuToggle" type="button"
-                data-bs-toggle="collapse" data-bs-target="#mobileMenu" aria-expanded="false">
+                aria-expanded="false" aria-controls="mobileMenu">
           <span class="navbar-toggler-icon"></span>
         </button>
       </div>
-      <div class="collapse navbar-collapse d-lg-none" id="mobileMenu" style="position:relative;z-index:1;">
+      <div class="navbar-collapse d-lg-block d-none" id="mobileMenu" style="position:relative;z-index:1;">
         <ul class="navbar-nav px-3 pb-2">
           <li class="nav-item">
             <a class="nav-link text-white small" href="/api/docs/" target="_blank">
@@ -267,16 +267,6 @@
 
     <div id="sidebarBackdrop"></div>
 
-    <!-- Floating action buttons (always visible on mobile) -->
-    <div class="fab-group">
-      <button class="fab fab-report" id="fabReport" title="Report flood incident" aria-label="Report flood incident">
-        <i class="bi bi-exclamation-triangle-fill"></i>
-      </button>
-      <button class="fab fab-sidebar d-lg-none" id="fabSidebar" title="Open map controls" aria-label="Open map controls">
-        <i class="bi bi-layers-fill"></i>
-      </button>
-    </div>
-
     <!-- Report incident modal (custom, no Bootstrap modal) -->
     <div class="report-modal-backdrop" id="reportBackdrop">
       <div class="report-modal" role="dialog" aria-modal="true" aria-label="Report flood incident">
@@ -325,7 +315,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-    <script src="{% static 'js/map.js' %}?v=24"></script>
+    <script src="{% static 'js/map.js' %}?v=26"></script>
 
   </body>
 </html>
