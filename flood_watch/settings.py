@@ -7,8 +7,9 @@ SECRET_KEY = os.environ["SECRET_KEY"]
 DEBUG = os.environ.get("DEBUG", "True") == "True"
 
 # Secure cookies only make sense over HTTPS — enable them when not in debug mode
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE    = not DEBUG
+HTTPS = os.environ.get("HTTPS", "False") == "True"
+SESSION_COOKIE_SECURE = HTTPS
+CSRF_COOKIE_SECURE    = HTTPS
 
 # Allow comma-separated hosts from env — works for both dev (localhost) and cloud deploy
 _allowed = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1")
