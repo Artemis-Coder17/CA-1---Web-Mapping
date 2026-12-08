@@ -3,7 +3,14 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.contrib.gis.geos import Point
-from django.contrib.gis.db.models.functions import Distance, MakeValid, Simplify
+from django.contrib.gis.db.models.functions import Distance, MakeValid
+from django.contrib.gis.db.models import GeometryField
+from django.db.models import Func, FloatField
+
+
+class STSimplify(Func):
+    function = "ST_Simplify"
+    output_field = GeometryField()
 from django.contrib.gis.measure import D
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -36,7 +43,7 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
         # Simplify geometries for list requests — reduces ~49MB raw OPW polygons to ~3MB
         # for the browser without affecting the full-precision DB geometries used in spatial queries
         if self.action == "list":
-            qs = qs.annotate(geometry=Simplify("geometry", 0.001, True))
+            qs = qs.annotate(geometry=STSimplify("geometry", 0.001))
         return qs
 
     # Spatial Query 1 — which critical assets are inside this flood zone?
