@@ -8,7 +8,7 @@
 
 ## Overview
 
-Three spatial tables, all using SRID 4326 (WGS84 — standard GPS coordinates). Each geometry column has an explicit GiST index for fast PostGIS spatial query performance.
+Four spatial tables, all using SRID 4326 (WGS84 — standard GPS coordinates matching Leaflet click coordinates). Each geometry column has an explicit GiST index for fast PostGIS spatial query performance.
 
 ---
 
@@ -72,16 +72,44 @@ Stores critical infrastructure points — hospitals, fire stations, and Garda st
 
 ---
 
+## Table: reports_floodreport (CA2)
+
+Stores user-submitted flood incident reports with optional photos. Added for CA2.
+
+| Column | Type | Nullable | Notes |
+|---|---|---|---|
+| id | integer | NOT NULL | Auto primary key |
+| location | Point | NOT NULL | SRID 4326 — WGS84 GPS coordinates from map click |
+| severity | varchar(8) | NOT NULL | low, medium, high, or critical |
+| description | text | YES | Reporter's description |
+| reporter_name | varchar(100) | YES | Optional — anonymous if blank |
+| photo | varchar(255) | YES | Path under `/media/reports/YYYY/MM/` |
+| reported_at | datetime | NOT NULL | Auto-set on first save |
+| flood_zone_id | integer | YES | FK to flood_zones_floodzone — auto-detected on save |
+| is_verified | boolean | NOT NULL | Admin verification flag (default false) |
+
+**Indexes:**
+- `floodreport_location_gist_idx` — GiST on `location` (speeds up ST_DWithin nearby query — Q5)
+- `reports_floodrepo_severit_idx` — BTree on `(severity, reported_at)` (sidebar filtering)
+
+**Auto spatial join on save:** when a new report is inserted, `save()` runs a two-step PostGIS lookup to find the containing flood zone:
+1. `&&` bounding box pre-filter — uses the GiST index to discard non-candidate zones cheaply
+2. `ST_Within(point, ST_MakeValid(geometry))` — exact point-in-polygon check on remaining candidates
+
+---
+
 ## Spatial Queries
 
-| Query | PostGIS Function | Tables |
-|---|---|---|
-| Assets inside zone | ST_Within + ST_MakeValid | flood_zones_floodzone, risk_assets_riskasset |
-| Rivers crossing zone | ST_Intersects + ST_MakeValid | flood_zones_floodzone, flood_zones_river |
-| Buffer search | distance_lte + D(km) via ORM | flood_zones_floodzone, risk_assets_riskasset |
-| Nearest assets | Distance annotation + order_by | risk_assets_riskasset |
+| # | Trigger | PostGIS Operation | Tables |
+|---|---|---|---|
+| Q1 | Click flood zone | `ST_Within + ST_MakeValid` | floodzone → riskasset |
+| Q2 | Click flood zone | `ST_Intersects + ST_MakeValid` | floodzone → river |
+| Q3 | Click flood zone | `distance_lte + D(km)` | floodzone → riskasset |
+| Q4 | Click map | `Distance annotation + order_by` | riskasset |
+| Q5 | Click map | `ST_DWithin (distance_lte)` | floodreport |
+| Auto | Report save | `&& + ST_Within + ST_MakeValid` | floodreport → floodzone |
 
-> **Note:** Some flood zone geometries from OPW contain self-intersections. `ST_MakeValid()` is called at query time to resolve these before spatial operations.
+> **Note on OPW geometry validity:** Some flood zone geometries from OPW PFRA contain self-intersections (invalid polygons). `ST_MakeValid()` is called at query time on all zone-based spatial operations to prevent a PostGIS `TopologyException`.
 
 ---
 
@@ -96,3 +124,4 @@ Stores critical infrastructure points — hospitals, fire stations, and Garda st
 | risk_assets | 0002_... | Rename indexes |
 | risk_assets | 0003_... | Update asset_type choices |
 | risk_assets | 0004_... | Add explicit GiST index |
+| reports | 0001_initial | Create FloodReport table with GiST index and composite index |

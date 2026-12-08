@@ -4,20 +4,41 @@ A Progressive Web App for exploring Irish flood risk zones, reporting live incid
 
 **Live app:** http://209.97.138.241
 
+**Documentation:**
+- [User Guide](docs/user-guide.md) — how to use the map, spatial queries, reporting, PWA install
+- [Database Schema](docs/database-schema.md) — all four spatial tables, indexes, and spatial query reference
+- [Architecture](docs/architecture.md) — system deployment diagram and MVC request flow
+
 ---
 
 ## Screenshots
 
-*(Add screenshots here before submission)*
+![Desktop map view](docs/screenshots/screenshot-desktop.png)
+*Main map view showing flood zone polygons colour-coded by risk level (Zone A / B / AO), river linestrings, and clustered risk asset markers across Dublin and surrounding counties.*
 
-| Screenshot | Description |
-|---|---|
-| `docs/screenshots/screenshot-desktop.png` | Main map — flood zones, rivers, risk assets |
-| `docs/screenshots/screenshot-report.png` | Flood report modal — severity, description, photo |
-| `docs/screenshots/screenshot-queries.png` | Spatial query results panel in sidebar |
-| `docs/screenshots/screenshot-mobile.png` | Mobile layout |
-| `docs/screenshots/screenshot-api.png` | Swagger UI — all REST endpoints |
-| `docs/screenshots/screenshot-pwa.png` | PWA install prompt / home screen icon |
+![Flood report modal](docs/screenshots/screenshot-report.png)
+*Flood incident report modal — triggered by right-clicking the map. The user sets severity, adds a description, optionally attaches a photo, and submits. The report is saved to PostGIS and the marker appears on the map immediately.*
+
+![Spatial query results](docs/screenshots/screenshot-queries.png)
+*Spatial query results panel after clicking a flood zone. Shows Q1 (assets inside the zone via ST_Within), Q2 (rivers intersecting via ST_Intersects), and Q3 (assets within the buffer radius via distance_lte), each with distance badges.*
+
+<div style="display:flex;gap:12px;">
+
+![Mobile layout](docs/screenshots/screenshot-mobile.png)
+![Mobile map controls](docs/screenshots/mobile-page_map.png)
+
+</div>
+
+*Responsive mobile layout — the sidebar collapses behind a hamburger menu, the stats bar stays visible, and the full map fills the screen. All layer toggles and spatial queries are accessible from the mobile menu (right: map controls panel open).*
+
+![Swagger API docs](docs/screenshots/screenshot-api.png)
+*Auto-generated Swagger UI at `/api/docs/` via drf-spectacular. Shows all REST endpoints including the five spatial query actions — assets-within, intersecting-rivers, buffer, nearest, and nearby.*
+
+![PWA installed](docs/screenshots/screenshot-pwa.png)
+*Flood Watch Ireland installed as a Progressive Web App. The app launches in standalone mode — no browser chrome — with its own home screen icon, splash screen, and theme colour.*
+
+![Django Admin](docs/screenshots/admin.png)
+*Django Admin interface with full GIS support — flood zones, rivers, risk assets, and flood reports can be created, edited, and deleted with an interactive map widget. Reports can be verified and flood zone assignments reviewed.*
 
 ---
 
@@ -57,7 +78,6 @@ Query results appear in the **Spatial Queries** sidebar panel with distance badg
   - **Network-first** for API calls — always tries live data, falls back to cache
   - **Offline fallback** — `templates/offline.html` shown when navigation fails with no cache
 - Installable on Android via Chrome "Add to Home Screen"
-- Note: PWA install prompt requires HTTPS. The deployed app is HTTP — install works on `localhost` where the service worker runs over a secure origin
 
 ### Map Controls
 - **Geolocation button** — "Locate Me" flies the map to your current GPS position
@@ -194,9 +214,9 @@ docker compose exec web python manage.py createsuperuser
 | Django Admin | http://localhost/admin/ |
 | REST API / Swagger | http://localhost/api/docs/ |
 
-### PWA Install (local)
+### PWA Install
 
-Open http://localhost in Chrome. The browser will show an "Add to Home Screen" / install prompt in the address bar. This works on localhost because Chrome treats it as a secure origin.
+Open the app in Chrome, then select **Add to Home Screen** from the browser menu (or use the install button in the address bar). The app installs as a standalone app with its own icon — no browser chrome.
 
 ---
 
@@ -310,7 +330,6 @@ The flood zone and risk asset geometry columns also have GiST indexes defined in
 
 ## Known Limitations
 
-- **PWA install on mobile**: requires HTTPS. The deployed app is HTTP — install works on localhost only. A custom domain with an SSL certificate would enable mobile install on the live server.
 - **OPW geometry validity**: self-intersections in the source data are handled at query time with `ST_MakeValid`. A one-time `UPDATE flood_zones_floodzone SET geometry = ST_MakeValid(geometry)` would be cleaner but was not applied to avoid modifying source data.
 - **No authentication on API**: all endpoints are open for read and write. Token-based auth would be the next step for a production version.
 - **Static flood zone boundaries**: zones reflect historical OPW PFRA modelling, not live conditions. Integration with OPW live gauge data would make risk assessment more accurate.
