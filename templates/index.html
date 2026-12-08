@@ -12,7 +12,7 @@
     <link href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" rel="stylesheet">
 
     {% load static %}
-    <link href="{% static 'css/styles.css' %}?v=20" rel="stylesheet">
+    <link href="{% static 'css/styles.css' %}?v=21" rel="stylesheet">
     <link rel="manifest" href="{% static 'manifest.json' %}">
     <meta name="theme-color" content="#023e8a">
     <meta name="mobile-web-app-capable" content="yes">
@@ -249,8 +249,8 @@
                 </div>
                 <div class="query-hint small">
                   <div class="mb-1"><i class="bi bi-cursor-fill text-danger me-1"></i><strong>Click a zone</strong> — 3 spatial queries</div>
-                  <div class="mb-1"><i class="bi bi-geo text-success me-1"></i><strong>Click the map</strong> — nearest assets</div>
-                  <div><i class="bi bi-exclamation-triangle-fill me-1" style="color:#d62828"></i><strong>Right-click</strong> — report incident</div>
+                  <div class="mb-1"><i class="bi bi-geo text-success me-1"></i><strong>Click the map</strong> — nearest assets + reports</div>
+                  <div><i class="bi bi-exclamation-triangle-fill me-1" style="color:#d62828"></i><strong>Right-click / long-press / <i class="bi bi-exclamation-triangle-fill" style="font-size:.7rem"></i> button</strong> — report incident</div>
                 </div>
                 <div id="queryResults" class="d-none mt-2"></div>
               </div>
@@ -266,6 +266,16 @@
     </div>
 
     <div id="sidebarBackdrop"></div>
+
+    <!-- Floating action buttons (always visible on mobile) -->
+    <div class="fab-group">
+      <button class="fab fab-report" id="fabReport" title="Report flood incident" aria-label="Report flood incident">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+      </button>
+      <button class="fab fab-sidebar d-lg-none" id="fabSidebar" title="Open map controls" aria-label="Open map controls">
+        <i class="bi bi-layers-fill"></i>
+      </button>
+    </div>
 
     <!-- Report incident modal (custom, no Bootstrap modal) -->
     <div class="report-modal-backdrop" id="reportBackdrop">
@@ -315,7 +325,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-    <script src="{% static 'js/map.js' %}?v=22"></script>
+    <script src="{% static 'js/map.js' %}?v=24"></script>
 
   </body>
 </html>

@@ -47,6 +47,7 @@ class RiskAssetWithDistanceSerializer(GeoFeatureModelSerializer):
 class FloodReportSerializer(GeoFeatureModelSerializer):
     flood_zone_name = serializers.SerializerMethodField()
     photo_url = serializers.SerializerMethodField()
+    distance_km = serializers.SerializerMethodField()
 
     class Meta:
         model = FloodReport
@@ -54,7 +55,7 @@ class FloodReportSerializer(GeoFeatureModelSerializer):
         fields = [
             "id", "severity", "description", "reporter_name",
             "reported_at", "flood_zone", "flood_zone_name",
-            "is_verified", "photo", "photo_url",
+            "is_verified", "photo", "photo_url", "distance_km",
         ]
         read_only_fields = ["reported_at", "flood_zone", "is_verified"]
 
@@ -65,4 +66,9 @@ class FloodReportSerializer(GeoFeatureModelSerializer):
         if obj.photo:
             request = self.context.get("request")
             return request.build_absolute_uri(obj.photo.url) if request else obj.photo.url
+        return None
+
+    def get_distance_km(self, obj):
+        if hasattr(obj, "distance"):
+            return round(obj.distance.km, 3)
         return None

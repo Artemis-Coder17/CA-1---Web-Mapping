@@ -288,7 +288,13 @@ async function loadAllLayers() {
 function refreshHeatmap() {
   if (heatLayer) map.removeLayer(heatLayer);
   if (allReportPts.length === 0) return;
-  heatLayer = L.heatLayer(allReportPts, { radius: 25, blur: 20, maxZoom: 17 }).addTo(map);
+  heatLayer = L.heatLayer(allReportPts, {
+    radius: 35,
+    blur: 20,
+    maxZoom: 10,
+    max: 1.0,
+    gradient: { 0.2: '#0077b6', 0.5: '#f4a261', 1.0: '#d62828' },
+  }).addTo(map);
 }
 
 // ── Spatial queries panel ─────────────────────────────────────────────────────
@@ -395,7 +401,7 @@ async function runZoneQueries(zoneId, zoneName) {
   }
 }
 
-// Q4 — click anywhere to find nearest assets
+// Q4 + Q5 — click anywhere: nearest assets (Q4) and nearby reports (Q5) in one panel
 map.on('click', async function (e) {
   if (zoneClickHandled) { zoneClickHandled = false; return; }
 
@@ -408,15 +414,19 @@ map.on('click', async function (e) {
   }).bindPopup('Search point').addTo(highlightLayer);
 
   try {
-    const limit  = parseInt(document.getElementById('proximityLimit').value) || 3;
-    const r      = await fetch(`/api/risk-assets/nearest/?lat=${lat}&lng=${lng}&limit=${limit}`);
-    const text   = await r.text();
-    let data;
-    try { data = JSON.parse(text); } catch { data = { assets: null }; }
+    const limit    = parseInt(document.getElementById('proximityLimit').value) || 3;
+    const radiusKm = parseFloat(document.getElementById('bufferRadius').value) || 2;
 
-    const features = data.assets?.features || [];
+    // Run Q4 (nearest assets) and Q5 (nearby reports) in parallel
+    const [assetRes, reportRes] = await Promise.all([
+      fetch(`/api/risk-assets/nearest/?lat=${lat}&lng=${lng}&limit=${limit}`).then(r => r.json()).catch(() => ({ assets: null })),
+      fetch(`/api/reports/nearby/?lat=${lat}&lng=${lng}&radius_km=${radiusKm}`).then(r => r.json()).catch(() => ({ features: [] })),
+    ]);
 
-    features.forEach(f => {
+    const assetFeats  = assetRes.assets?.features || [];
+    const reportFeats = reportRes.reports?.features || [];
+
+    assetFeats.forEach(f => {
       const [fLng, fLat] = f.geometry.coordinates;
       L.polyline([[lat, lng], [fLat, fLng]], { color: '#f39c12', weight: 2, dashArray: '5,5' }).addTo(highlightLayer);
       L.marker([fLat, fLng], { icon: assetIcon(f.properties.asset_type, true) })
@@ -424,29 +434,63 @@ map.on('click', async function (e) {
         .addTo(highlightLayer);
     });
 
-    const rows = features.length
-      ? features.map(f => `
+    const none = '<li class="list-group-item text-muted fst-italic py-1">None found</li>';
+
+    const assetRows = assetFeats.length
+      ? assetFeats.map(f => `
           <li class="list-group-item d-flex justify-content-between align-items-start py-1 gap-2">
             <span>${f.properties.name}</span>
             <span class="badge bg-success rounded-pill flex-shrink-0">${f.properties.distance_km} km</span>
           </li>`).join('')
-      : '<li class="list-group-item text-muted fst-italic py-1">None found</li>';
+      : none;
+
+    const SEV_BADGE = { low: '#2d6a4f', medium: '#e9c46a', high: '#f4a261', critical: '#d62828' };
+    const reportRows = reportFeats.length
+      ? reportFeats.map(f => {
+          const p = f.properties;
+          const col = SEV_BADGE[p.severity] || '#888';
+          const dist = p.distance_km != null ? ` — ${p.distance_km} km` : '';
+          return `<li class="list-group-item d-flex justify-content-between align-items-start py-1 gap-2">
+            <span>${p.description || p.severity + ' incident'}${dist}</span>
+            <span class="badge rounded-pill flex-shrink-0" style="background:${col};color:${p.severity==='medium'?'#333':'#fff'}">${p.severity}</span>
+          </li>`;
+        }).join('')
+      : none;
 
     showResults(`Nearest to (${lat.toFixed(3)}, ${lng.toFixed(3)})`, `
-      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Nearest assets</p>
-      <ul class="list-group list-group-flush" style="font-size:.8rem;">${rows}</ul>
+      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Nearest assets (Q4)</p>
+      <ul class="list-group list-group-flush mb-3" style="font-size:.8rem;">${assetRows}</ul>
+      <p class="text-muted mb-1" style="font-size:.7rem;text-transform:uppercase;font-weight:600;">Nearby flood reports within ${radiusKm} km (Q5)</p>
+      <ul class="list-group list-group-flush" style="font-size:.8rem;">${reportRows}</ul>
     `);
   } catch (err) {
     showResults('Proximity query', `<p class="text-danger small">Query error: ${err.message}</p>`);
   }
 });
 
-// Q5 — right-click opens the report modal at that location
+// Q5 — right-click (desktop) opens the report modal at that location
 map.on('contextmenu', (e) => {
   pendingReportLatLng = e.latlng;
   const coords = document.getElementById('reportCoords');
   if (coords) coords.textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
   openReportModal();
+});
+
+// Long-press on mobile (600 ms hold) — same behaviour as right-click on desktop
+let _longPressTimer = null;
+map.on('touchstart', (e) => {
+  if (e.originalEvent.touches.length !== 1) return;
+  _longPressTimer = setTimeout(() => {
+    const latlng = map.layerPointToLatLng(map.mouseEventToLayerPoint(e.originalEvent.touches[0]));
+    pendingReportLatLng = latlng;
+    const coords = document.getElementById('reportCoords');
+    if (coords) coords.textContent = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
+    openReportModal();
+  }, 600);
+});
+map.on('touchend touchmove', () => {
+  clearTimeout(_longPressTimer);
+  _longPressTimer = null;
 });
 
 // ── Report modal ──────────────────────────────────────────────────────────────
@@ -555,9 +599,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Mobile sidebar
   const sidebar  = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
-  const openSidebar  = () => { sidebar.classList.add('open');  backdrop.classList.add('open'); };
+  const navMenu  = document.getElementById('mobileMenu');
+
+  const openSidebar = () => {
+    sidebar.classList.add('open');
+    backdrop.classList.add('open');
+    // Collapse the Bootstrap navbar menu so it doesn't sit on top
+    if (navMenu && navMenu.classList.contains('show')) {
+      bootstrap.Collapse.getInstance(navMenu)?.hide();
+    }
+  };
   const closeSidebar = () => { sidebar.classList.remove('open'); backdrop.classList.remove('open'); };
+
   document.getElementById('sidebarToggle')?.addEventListener('click', openSidebar);
+  document.getElementById('fabSidebar')?.addEventListener('click', openSidebar);
   document.getElementById('sidebarClose')?.addEventListener('click', closeSidebar);
   backdrop?.addEventListener('click', closeSidebar);
 
@@ -611,6 +666,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('reportPhotoInput').addEventListener('change', function () {
     const fn = document.getElementById('photoFileName');
     if (fn) fn.textContent = this.files[0]?.name || '';
+  });
+
+  // Floating report button — tapping it uses map centre as the report location
+  document.getElementById('fabReport')?.addEventListener('click', () => {
+    pendingReportLatLng = map.getCenter();
+    const coords = document.getElementById('reportCoords');
+    if (coords) coords.textContent = `${pendingReportLatLng.lat.toFixed(5)}, ${pendingReportLatLng.lng.toFixed(5)}`;
+    openReportModal();
   });
 
   await populateCounties();
