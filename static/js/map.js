@@ -588,7 +588,7 @@ function showToast(msg) {
 async function populateCounties() {
   try {
     const data     = await fetch('/api/flood-zones/').then(r => r.json());
-    const features = data.results?.features || [];
+    const features = data.features || data.results?.features || [];
     const counties = [...new Set(features.map(f => f.properties.county).filter(Boolean))].sort();
     const sel      = document.getElementById('countyFilter');
     counties.forEach(c => {
