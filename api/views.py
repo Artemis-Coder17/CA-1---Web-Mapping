@@ -35,8 +35,8 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     ordering_fields = ["name", "area_km2"]
 
     def list(self, request, *args, **kwargs):
-        # Build GeoJSON directly in PostGIS — avoids Python deserialising then re-serialising geometry
-        # Uses json_build_object + ST_AsGeoJSON to construct a valid FeatureCollection in one SQL query
+        # GeoJSON built entirely in PostGIS using json_build_object + ST_AsGeoJSON —
+        # bypasses Python serialisation which OOM-killed the worker on large polygon datasets
         filters = []
         params = []
         risk_level = request.query_params.get("risk_level")
@@ -232,7 +232,8 @@ class FloodReportViewSet(viewsets.ModelViewSet):
     search_fields = ["reporter_name", "description"]
     ordering_fields = ["reported_at", "severity"]
 
-    # Spatial Query 5 — find all reports within a given radius of a point
+    # Spatial Query 5 — find all reports within a given radius of a clicked map point
+    # ST_DWithin uses the GiST index on location — no full table scan
     @extend_schema(
         parameters=[
             OpenApiParameter("lat", float, description="Latitude", required=True),

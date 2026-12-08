@@ -10,12 +10,12 @@ class FloodReport(models.Model):
         ("critical", "Critical"),
     ]
 
-    location = models.PointField(srid=4326)
+    location = models.PointField(srid=4326)          # WGS84 — same CRS as Leaflet click coords
     severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES)
     description = models.TextField(blank=True)
     reporter_name = models.CharField(max_length=100, blank=True)
-    photo = models.ImageField(upload_to="reports/%Y/%m/", blank=True, null=True)
-    reported_at = models.DateTimeField(auto_now_add=True)
+    photo = models.ImageField(upload_to="reports/%Y/%m/", blank=True, null=True)  # organised by date in /media/
+    reported_at = models.DateTimeField(auto_now_add=True)  # set automatically on first save
     # FK set automatically in save() — which flood zone does this report fall inside?
     flood_zone = models.ForeignKey(
         "flood_zones.FloodZone",
@@ -28,8 +28,8 @@ class FloodReport(models.Model):
 
     class Meta:
         indexes = [
-            GistIndex(fields=["location"], name="floodreport_location_gist_idx"),
-            models.Index(fields=["severity", "reported_at"]),
+            GistIndex(fields=["location"], name="floodreport_location_gist_idx"),  # speeds up ST_DWithin nearby queries
+            models.Index(fields=["severity", "reported_at"]),  # speeds up filtering by severity in the sidebar
         ]
         ordering = ["-reported_at"]
 
