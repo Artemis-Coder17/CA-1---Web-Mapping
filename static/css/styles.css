@@ -332,3 +332,4 @@ html, body { height: 100%; margin: 0; padding: 0; font-family: system-ui, -apple
 /* ── Mobile nav menu — toggled by JS, no Bootstrap Collapse ── */
 #mobileMenu { display: none; }
 #mobileMenu.menu-open { display: block; }
+@media (min-width: 992px) { #mobileMenu { display: none !important; } }
