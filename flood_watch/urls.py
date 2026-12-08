@@ -4,6 +4,10 @@ from django.views.generic import TemplateView
 from django.conf import settings
 from django.conf.urls.static import static
 
+admin.site.site_header = "Flood Watch Ireland Admin"
+admin.site.site_title  = "Flood Watch Admin"
+admin.site.index_title = "Site Administration"
+
 
 class HomeView(TemplateView):
     template_name = "index.html"

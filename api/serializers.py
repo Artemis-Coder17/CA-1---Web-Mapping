@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
+from drf_spectacular.utils import extend_schema_field
 from flood_zones.models import FloodZone, River
 from risk_assets.models import RiskAsset
 from reports.models import FloodReport
@@ -38,6 +39,7 @@ class RiskAssetWithDistanceSerializer(GeoFeatureModelSerializer):
         geo_field = "location"
         fields = ["id", "name", "asset_type", "county", "address", "is_critical", "distance_km"]
 
+    @extend_schema_field(serializers.FloatField(allow_null=True))
     def get_distance_km(self, obj):
         if hasattr(obj, "distance"):
             return round(obj.distance.km, 3)
@@ -59,15 +61,18 @@ class FloodReportSerializer(GeoFeatureModelSerializer):
         ]
         read_only_fields = ["reported_at", "flood_zone", "is_verified"]
 
+    @extend_schema_field(serializers.CharField(allow_null=True))
     def get_flood_zone_name(self, obj):
         return obj.flood_zone.name if obj.flood_zone else None
 
+    @extend_schema_field(serializers.CharField(allow_null=True))
     def get_photo_url(self, obj):
         if obj.photo:
             request = self.context.get("request")
             return request.build_absolute_uri(obj.photo.url) if request else obj.photo.url
         return None
 
+    @extend_schema_field(serializers.FloatField(allow_null=True))
     def get_distance_km(self, obj):
         if hasattr(obj, "distance"):
             return round(obj.distance.km, 3)

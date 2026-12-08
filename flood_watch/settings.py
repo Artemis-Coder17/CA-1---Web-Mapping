@@ -6,6 +6,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ["SECRET_KEY"]
 DEBUG = os.environ.get("DEBUG", "True") == "True"
 
+# Secure cookies only make sense over HTTPS — enable them when not in debug mode
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE    = not DEBUG
+
 # Allow comma-separated hosts from env — works for both dev (localhost) and cloud deploy
 _allowed = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1")
 ALLOWED_HOSTS = [h.strip() for h in _allowed.split(",") if h.strip()]
@@ -124,5 +128,10 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 CARTO_API_KEY = os.environ.get("CARTO_API_KEY", "")
+
+# Admin site branding
+ADMIN_SITE_HEADER  = "Flood Watch Ireland Admin"
+ADMIN_SITE_TITLE   = "Flood Watch Admin"
+ADMIN_INDEX_TITLE  = "Site Administration"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
