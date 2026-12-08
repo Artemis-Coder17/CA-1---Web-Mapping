@@ -1,3 +1,4 @@
+import json
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -5,6 +6,8 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.contrib.gis.geos import Point
 from django.contrib.gis.db.models.functions import Distance, MakeValid
 from django.contrib.gis.measure import D
+from django.db import connection
+from django.http import HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from drf_spectacular.utils import extend_schema, OpenApiParameter
@@ -32,9 +35,6 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     ordering_fields = ["name", "area_km2"]
 
     def list(self, request, *args, **kwargs):
-        import json
-        from django.db import connection
-        from django.http import HttpResponse
         # Build GeoJSON directly in PostGIS — avoids Python deserialising then re-serialising geometry
         # Uses json_build_object + ST_AsGeoJSON to construct a valid FeatureCollection in one SQL query
         filters = []
@@ -80,7 +80,6 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     def assets_within(self, request, pk=None):
         zone = self.get_object()
         try:
-            from django.db import connection
             with connection.cursor() as cursor:
                 # Had to use raw SQL with ST_MakeValid — the OPW data has invalid geometries
                 # (self-intersections) that cause a PostGIS TopologyException with the ORM __within
@@ -110,7 +109,6 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     def intersecting_rivers(self, request, pk=None):
         zone = self.get_object()
         try:
-            from django.db import connection
             with connection.cursor() as cursor:
                 # Same ST_MakeValid fix needed here — same invalid geometry issue
                 cursor.execute(
