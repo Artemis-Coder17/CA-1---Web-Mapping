@@ -3,7 +3,7 @@
 //           network-first for API calls (always want fresh data),
 //           offline fallback for navigation requests.
 
-const CACHE = "floodwatch-v1";
+const CACHE = "floodwatch-v2";
 const STATIC_ASSETS = [
   "/",
   "/offline/",
