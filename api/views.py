@@ -31,6 +31,48 @@ class FloodZoneViewSet(viewsets.ModelViewSet):
     search_fields = ["name", "river_catchment", "county"]
     ordering_fields = ["name", "area_km2"]
 
+    def list(self, request, *args, **kwargs):
+        from django.db import connection
+        from django.http import HttpResponse
+        # Build GeoJSON directly in PostGIS — avoids Python deserialising then re-serialising geometry
+        # Uses json_build_object + ST_AsGeoJSON to construct a valid FeatureCollection in one SQL query
+        filters = []
+        params = []
+        risk_level = request.query_params.get("risk_level")
+        county = request.query_params.get("county")
+        if risk_level:
+            filters.append("risk_level = %s")
+            params.append(risk_level)
+        if county:
+            filters.append("county = %s")
+            params.append(county)
+        where = ("WHERE " + " AND ".join(filters)) if filters else ""
+        sql = f"""
+            SELECT json_build_object(
+                'type', 'FeatureCollection',
+                'features', COALESCE(json_agg(
+                    json_build_object(
+                        'type', 'Feature',
+                        'id', id,
+                        'geometry', ST_AsGeoJSON(geometry)::json,
+                        'properties', json_build_object(
+                            'id', id,
+                            'name', name,
+                            'risk_level', risk_level,
+                            'river_catchment', river_catchment,
+                            'county', county,
+                            'area_km2', area_km2,
+                            'description', description
+                        )
+                    )
+                ), '[]'::json)
+            ) FROM flood_zones_floodzone {where}
+        """
+        with connection.cursor() as cursor:
+            cursor.execute(sql, params)
+            row = cursor.fetchone()
+        return HttpResponse(row[0], content_type="application/json")
+
     # Spatial Query 1 — which critical assets are inside this flood zone?
     @extend_schema(responses=RiskAssetSerializer, description="ST_Within — returns all risk assets contained inside this flood zone.")
     @action(detail=True, methods=["get"], url_path="assets-within")
